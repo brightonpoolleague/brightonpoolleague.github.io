@@ -321,6 +321,45 @@ describe('leagueEngine - Match Score & Points Calculation (Section 2)', () => {
     expect(score.awayPoints).toBe(0);
   });
 
+  it('awards 2 match-win points immediately when a team reaches 8 frames in a live league match', () => {
+    // 7-3 live: neither team has reached 8 yet -> no win bonus
+    const framesAt7 = createEmptyFrames().map((f, i) => ({
+      ...f,
+      winner: i < 7 ? ('home' as const) : i < 10 ? ('away' as const) : null,
+    }));
+    const scoreAt7 = calculateMatchScore(
+      makeFixture({ id: 'live-7', homeTeamId: 't1', awayTeamId: 't2', status: 'live', frames: framesAt7 })
+    );
+    expect(scoreAt7.isDecided).toBe(false);
+    expect(scoreAt7.homePoints).toBe(2); // floor(7/3) = 2, no win bonus yet
+    expect(scoreAt7.awayPoints).toBe(1); // floor(3/3) = 1
+
+    // 8-3 live: home has clinched the match -> +2 win bonus included immediately, still not finished (11/15)
+    const framesAt8 = createEmptyFrames().map((f, i) => ({
+      ...f,
+      winner: i < 8 ? ('home' as const) : i < 11 ? ('away' as const) : null,
+    }));
+    const scoreAt8 = calculateMatchScore(
+      makeFixture({ id: 'live-8', homeTeamId: 't1', awayTeamId: 't2', status: 'live', frames: framesAt8 })
+    );
+    expect(scoreAt8.completedFrames).toBe(11);
+    expect(scoreAt8.isDecided).toBe(false);
+    expect(scoreAt8.homePoints).toBe(4); // 2 (win) + floor(8/3)=2
+    expect(scoreAt8.awayPoints).toBe(1); // 0 + floor(3/3)=1
+
+    // 3-8 live: away has clinched the match -> +2 win bonus for away
+    const framesAway8 = createEmptyFrames().map((f, i) => ({
+      ...f,
+      winner: i < 3 ? ('home' as const) : i < 11 ? ('away' as const) : null,
+    }));
+    const scoreAway8 = calculateMatchScore(
+      makeFixture({ id: 'live-away-8', homeTeamId: 't1', awayTeamId: 't2', status: 'live', frames: framesAway8 })
+    );
+    expect(scoreAway8.isDecided).toBe(false);
+    expect(scoreAway8.homePoints).toBe(1);
+    expect(scoreAway8.awayPoints).toBe(4);
+  });
+
   it('handles knockout fixtures (first to 8 frames, 0 league points)', () => {
     const frames = createEmptyFrames().map((f, i) => ({
       ...f,
@@ -367,6 +406,33 @@ describe('leagueEngine - League Table & Tiebreakers (Section 8a)', () => {
       frames,
     });
   };
+
+  it('includes the 2 match-win points on the live league table as soon as a team reaches 8 frames', () => {
+    const liveFrames = createEmptyFrames().map((f, idx) => ({
+      ...f,
+      winner: idx < 8 ? ('home' as const) : idx < 11 ? ('away' as const) : null,
+    }));
+    const liveFixture = makeFixture({
+      id: 'live-match-8-3',
+      homeTeamId: 'tA',
+      awayTeamId: 'tB',
+      status: 'live',
+      frames: liveFrames,
+    });
+
+    const liveTable = computeLeagueTable('Premier League', [tA, tB], [liveFixture], true);
+    expect(liveTable[0].team.id).toBe('tA');
+    expect(liveTable[0].framesFor).toBe(8);
+    expect(liveTable[0].framesAgainst).toBe(3);
+    expect(liveTable[0].points).toBe(4); // 2 (match win) + 2 (floor(8/3))
+    expect(liveTable[0].played).toBe(0); // Match still in progress (11/15 frames)
+    expect(liveTable[1].team.id).toBe('tB');
+    expect(liveTable[1].points).toBe(1); // floor(3/3)
+
+    // Approved-only view must still exclude the live match
+    const approvedTable = computeLeagueTable('Premier League', [tA, tB], [liveFixture], false);
+    expect(approvedTable.every((r) => r.points === 0)).toBe(true);
+  });
 
   it('ranks teams by total points, then frame difference, then head-to-head', () => {
     // Both tA and tB beat tC 9-6 (5 pts each, +3 diff)
