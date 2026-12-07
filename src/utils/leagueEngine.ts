@@ -528,9 +528,10 @@ export function calculateMatchScore(fixture: Fixture): {
       : null
     : null;
 
-  // Knockout matches do not award league points
-  const homeWinBonus = !isKnockout && isDecided && homeFrames > awayFrames ? 2 : 0;
-  const awayWinBonus = !isKnockout && isDecided && awayFrames > homeFrames ? 2 : 0;
+  // Knockout matches do not award league points.
+  // In 15-frame league matches, reaching 8 frames mathematically clinches the match win (+2 pts).
+  const homeWinBonus = !isKnockout && homeFrames >= 8 ? 2 : 0;
+  const awayWinBonus = !isKnockout && awayFrames >= 8 ? 2 : 0;
 
   const homePoints = isKnockout ? 0 : homeWinBonus + Math.floor(homeFrames / 3);
   const awayPoints = isKnockout ? 0 : awayWinBonus + Math.floor(awayFrames / 3);
