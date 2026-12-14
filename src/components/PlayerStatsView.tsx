@@ -125,8 +125,12 @@ export const PlayerStatsView: React.FC = () => {
     includeLive
   );
 
-  const list = (activeBoard === 'averages' ? averagesTable : dishTable).filter(
-    (row) => {
+  const rankedList = (activeBoard === 'averages' ? averagesTable : dishTable).map(
+    (row, idx) => ({ row, rank: idx + 1 })
+  );
+
+  const list = rankedList.filter(
+    ({ row }) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
@@ -361,8 +365,7 @@ export const PlayerStatsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {list.map((row, idx) => {
-                  const pos = idx + 1;
+                {list.map(({ row, rank: pos }) => {
                   const cupEligible = (row.matchesPlayed ?? 0) >= 4;
                   return (
                     <tr
@@ -516,8 +519,8 @@ export const PlayerStatsView: React.FC = () => {
                 { header: 'Win %', align: 'center' },
               ]
         }
-        rows={list.map((r, i) => ({
-          rank: i + 1,
+        rows={list.map(({ row: r, rank }) => ({
+          rank,
           primaryText: r.player.name,
           secondaryText:
             r.formerTeams && r.formerTeams.length > 0

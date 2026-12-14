@@ -175,4 +175,116 @@ describe('PlayerStatsView Sponsor Branding & Player Stats Modal', () => {
     expect(printSpy).toHaveBeenCalledTimes(1);
     printSpy.mockRestore();
   });
+
+  it('preserves each player actual leaderboard position when filtering by search in averages and dish leaderboards', () => {
+    const playerC: Player = {
+      id: 'p-3',
+      teamId: 'team-a',
+      name: 'Ronnie O Sullivan',
+      active: true,
+    };
+    const playerD: Player = {
+      id: 'p-4',
+      teamId: 'team-b',
+      name: 'John Higgins',
+      active: true,
+    };
+    const playerE: Player = {
+      id: 'p-5',
+      teamId: 'team-a',
+      name: 'Stephen Hendry',
+      active: true,
+    };
+    const playerF: Player = {
+      id: 'p-6',
+      teamId: 'team-b',
+      name: 'Mark Williams',
+      active: true,
+    };
+    const playerG: Player = {
+      id: 'p-7',
+      teamId: 'team-b',
+      name: 'Mark Selby',
+      active: true,
+    };
+    const playerH: Player = {
+      id: 'p-8',
+      teamId: 'team-a',
+      name: 'Alex Higgins',
+      active: true,
+    };
+
+    const multiLineups = createEmptyLineups();
+    multiLineups.set1.home = ['p-1', 'p-3', 'p-5', 'p-8', null];
+    multiLineups.set1.away = ['p-2', 'p-4', 'p-6', 'p-7', null];
+    multiLineups.set2.home = ['p-1', 'p-3', 'p-5', 'p-8', null];
+    multiLineups.set2.away = ['p-2', 'p-4', 'p-6', 'p-7', null];
+    multiLineups.set3.home = ['p-1', 'p-3', 'p-5', 'p-8', null];
+    multiLineups.set3.away = ['p-2', 'p-4', 'p-6', 'p-7', null];
+
+    const multiFrames = createEmptyFrames();
+    // AWAY_SLOT_ORDER: Set 1 [1,2,3,4,5], Set 2 [3,4,5,2,1], Set 3 [4,1,2,5,3]
+    // p-1 (H1): beats A1(p-2), A3(p-6), A4(p-7) with 3 dishes -> 3W 0L 3D (#1)
+    multiFrames[0] = { ...multiFrames[0], winner: 'home', dish: true };
+    multiFrames[5] = { ...multiFrames[5], winner: 'home', dish: true };
+    multiFrames[10] = { ...multiFrames[10], winner: 'home', dish: true };
+    // p-3 (H2): beats A2(p-4), A4(p-7) with 2 dishes -> 2W 0L 2D (#2)
+    multiFrames[1] = { ...multiFrames[1], winner: 'home', dish: true };
+    multiFrames[6] = { ...multiFrames[6], winner: 'home', dish: true };
+    // p-5 (H3): beats A3(p-6), A2(p-4) without dishes -> 2W 0L 0D (#3)
+    multiFrames[2] = { ...multiFrames[2], winner: 'home', dish: false };
+    multiFrames[12] = { ...multiFrames[12], winner: 'home', dish: false };
+    // p-8 (H4 Alex Higgins): beats A4(p-7) with 1 dish -> 1W 0L 1D (#4 averages, #3 dishes)
+    multiFrames[3] = { ...multiFrames[3], winner: 'home', dish: true };
+
+    const multiFixture: Fixture = {
+      ...fixture1,
+      id: 'fix-multi',
+      lineups: multiLineups,
+      frames: multiFrames,
+    };
+
+    mockUseLeague.mockReturnValue({
+      seasonName: 'Winter 2026/27',
+      divisions: ['Premier League'],
+      teams: [teamA, teamB],
+      players: [playerA, playerB, playerC, playerD, playerE, playerF, playerG, playerH],
+      fixtures: [multiFixture],
+      session: { role: 'spectator', authenticated: false },
+    });
+
+    render(<PlayerStatsView />);
+
+    // Unfiltered averages order:
+    // #1 Jimmy White (3W 0L, 3D)
+    // #2 Ronnie O Sullivan (2W 0L, 2D)
+    // #3 Stephen Hendry (2W 0L, 0D)
+    // #4 Alex Higgins (1W 0L, 1D)
+    // #5 Steve Davis (0W 1L)
+    // #6 John Higgins (0W 2L)
+    // #7 Mark Williams (0W 2L)
+    // #8 Mark Selby (0W 3L)
+    const searchInput = screen.getByPlaceholderText(/Search player or team/i);
+
+    // Multi-match search ("Higgins") must preserve #4 and #6 rather than renumbering to #1 and #2
+    fireEvent.change(searchInput, { target: { value: 'Higgins' } });
+    const alexRow = screen.getByRole('button', { name: 'Alex Higgins' }).closest('tr');
+    const johnRow = screen.getByRole('button', { name: 'John Higgins' }).closest('tr');
+    expect(alexRow).not.toBeNull();
+    expect(johnRow).not.toBeNull();
+    expect(alexRow!.querySelector('td')!.textContent?.trim()).toBe('4');
+    expect(johnRow!.querySelector('td')!.textContent?.trim()).toBe('6');
+
+    // Opening modal from filtered result must also show Rank #4
+    fireEvent.click(screen.getByRole('button', { name: 'Alex Higgins' }));
+    const alexDialog = screen.getByRole('dialog');
+    expect(within(alexDialog).getByText('#4')).toBeInTheDocument();
+    fireEvent.click(within(alexDialog).getByRole('button', { name: /Close player stats modal/i }));
+
+    // Switch to Dish Leaderboard (Jimmy White #1 with 3D, Ronnie O Sullivan #2 with 2D, Alex Higgins #3 with 1D)
+    fireEvent.click(screen.getByRole('button', { name: /Dish Leaderboard/i }));
+    const alexDishRow = screen.getByRole('button', { name: 'Alex Higgins' }).closest('tr');
+    expect(alexDishRow).not.toBeNull();
+    expect(alexDishRow!.querySelector('td')!.textContent?.trim()).toBe('3');
+  });
 });
